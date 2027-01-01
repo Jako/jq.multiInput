@@ -40,6 +40,7 @@
         });
         this.elementInputs = null;
         this.elementCount = 0;
+        this.nextSuffix = 0;
         this.addLink = $(this.options.addButtonHtml);
         this.removeLink = $(this.options.removeButtonHtml);
         this.escSeparator = this.options.separator.replace(/[\-\[\]\/{}()*+?.\\^$|]/g, '\\$&');
@@ -71,6 +72,10 @@
         clearInputs: function (el) {
             var _this = this;
             $(':input', el).each(function () {
+                if ($(this).is('select')) {
+                    _this.resetSelect(this);
+                    return;
+                }
                 switch ($(this).attr('type')) {
                     case 'button':
                         break;
@@ -80,13 +85,63 @@
                         break;
                     case 'checkbox':
                     case 'radio':
-                        $(this).attr('checked', false);
+                        $(this).prop('checked', false);
                         break;
                     default:
                         $(this).val('');
                 }
             });
             _this.saveElementsValues();
+        },
+        /**
+         * Select the default options of a select, or the first option of a single select without one
+         * @param {HTMLSelectElement} select The select to reset
+         */
+        resetSelect: function (select) {
+            var index = 0;
+            $('option', select).each(function (i) {
+                this.selected = this.defaultSelected;
+                if (this.defaultSelected) {
+                    index = i;
+                }
+            });
+            if (!select.multiple) {
+                select.selectedIndex = index;
+            }
+        },
+        /**
+         * Remove all elements but the first one and clear its inputs
+         */
+        clear: function () {
+            var _this = this;
+            if (_this.elementInputs) {
+                var elements = _this.elementInputs.children('.inputWrapper');
+                elements.slice(1).each(function () {
+                    var el = $(this).clone();
+                    $(this).remove();
+                    _this.elementCount--;
+                    if (typeof _this.options.onElementRemove === 'function') {
+                        _this.options.onElementRemove(el, _this);
+                    }
+                });
+                _this.clearInputs(elements.first());
+            }
+        },
+        /**
+         * Set the value of an input, checkboxes and radios are checked if their value matches
+         * @param {jQuery} input The input to set
+         * @param {String} value The value to set
+         */
+        setInputValue: function (input, value) {
+            if (input.is(':checkbox, :radio')) {
+                input.prop('checked', input.val() === String(value));
+            } else {
+                var isEmpty = value === '' || value === null;
+                // Keep the default option of a select, if there is no empty option to select
+                if (!(isEmpty && input.is('select') && !input.find('option[value=""]').length)) {
+                    input.val(value);
+                }
+            }
         },
         /**
          * Create one element
@@ -97,6 +152,7 @@
          */
         createElement: function (el, suffix, data) {
             var _this = this;
+            _this.nextSuffix = Math.max(_this.nextSuffix, suffix + 1);
             var clone = el.clone(false);
             var cloneWrap = $('<div>').addClass('inputWrapper').hide().append(clone);
             $('[id]', cloneWrap).each(function () {
@@ -119,18 +175,22 @@
             if (!_this.options.json) {
                 if (values.length) {
                     for (var k = 0; k < values.length; k++) {
-                        $(inputs[k]).val(values[k]);
+                        _this.setInputValue($(inputs[k]), values[k]);
                     }
                 }
             } else {
                 $.each(values, function (key, value) {
-                    $('[name=' + key + ']', cloneWrap).val(value);
+                    $('[name]', cloneWrap).filter(function () {
+                        return $(this).attr('name') === key;
+                    }).each(function () {
+                        _this.setInputValue($(this), value);
+                    });
                 });
             }
             var add = _this.addLink.clone(false).click(function (e) {
                 e.preventDefault();
                 if (_this.elementCount < _this.options.limit) {
-                    var clone = _this.createElement(_this.elementInput, _this.elementCount, '');
+                    var clone = _this.createElement(_this.elementInput, _this.nextSuffix, '');
                     var number = $(this).parents('.inputWrapper').index();
                     $('.number', clone).text(number + 2);
                     $(this).parents('.inputWrapper').after(clone);
@@ -179,12 +239,13 @@
         fillElementsValues: function (el) {
             var _this = this,
                 id = el.attr('id'),
+                content = (el.is(':input')) ? el.val() : el.text(),
                 values;
 
             if (_this.options.json) {
-                values = (el.html()) ? JSON.parse(el.html()) : [];
+                values = (content.trim()) ? JSON.parse(content) : [];
             } else {
-                values = el.html().replace(/[\s\r\n]+$/, '').split(_this.options.separator);
+                values = content.replace(/[\s\r\n]+$/, '').split(_this.options.separator);
             }
             var required = (el.hasClass('required')) ? 'required' : '',
                 inputs = $('<div>').attr('id', id + 'Inputs').addClass('multiInput'),
@@ -231,10 +292,15 @@
                     var values = (_this.options.json) ? {} : [];
                     $.each(inputs, function () {
                         var name = $(this).attr('name');
+                        var unchecked = $(this).is(':checkbox, :radio') && !this.checked;
+                        var value = (unchecked) ? '' : $(this).val();
                         if (name && _this.options.json) {
-                            values[name] = $(this).val();
+                            // An unchecked radio must not overwrite the checked one of its group
+                            if (!unchecked || !(name in values)) {
+                                values[name] = value;
+                            }
                         } else {
-                            values.push($(this).val());
+                            values.push(value);
                         }
                     });
                     if (_this.options.json) {
@@ -248,13 +314,14 @@
                     }
                 });
                 if (_this.options.json) {
-                    _this.element.text(JSON.stringify(data).replace(/\[\[/, '[ [').replace(/]]/, '] ]'));
+                    var json = JSON.stringify(data).replace(/\[\[/, '[ [').replace(/]]/, '] ]');
+                    _this.element.text(json).val(json);
                 } else {
                     var value = data.join(_this.options.separator);
                     if (_this.options.trimSeparator) {
                         value = value.replace(_this.trimEx, '');
                     }
-                    _this.element.text(value);
+                    _this.element.text(value).val(value);
                 }
             }
         }

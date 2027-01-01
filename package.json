@@ -1,17 +1,19 @@
 {
-  "name": "jq.multiinput",
-  "version": "1.0.1",
-  "description": "",
-  "devDependencies": {
-    "autoprefixer": "^9.8.4",
-    "cssnano": "^4.1.10",
-    "grunt": "^1.1.0",
-    "grunt-banner": "^0.6.0",
-    "grunt-contrib-uglify": "^4.0.1",
-    "grunt-contrib-watch": "^1.1.0",
-    "grunt-postcss": "^0.9.0",
-    "grunt-sass": "^3.1.0",
-    "node-sass": "^4.14.1",
-    "pixrem": "^5.0.0"
-  }
+    "name": "jq.multiinput",
+    "version": "1.1.0",
+    "description": "",
+    "author": "Thomas Jakobi <office@treehillstudio.com>",
+    "scripts": {
+        "build": "node build.js",
+        "watch": "node --watch-path=src build.js",
+        "build:scripts": "node build.js scripts",
+        "build:sass": "node build.js sass"
+    },
+    "devDependencies": {
+        "autoprefixer": "^10.7.1",
+        "cssnano": "^10.3.0",
+        "postcss": "^8.5.35",
+        "sass": "^2.3.0",
+        "terser": "^5.51.4"
+    }
 }
